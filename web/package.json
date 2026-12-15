@@ -1,0 +1,21 @@
+{
+  "name": "retroaarberg-web",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "TZ=Europe/Zurich astro dev",
+    "build": "TZ=Europe/Zurich astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource/dm-mono": "^5.3.1",
+    "@fontsource/dm-sans": "^5.3.1",
+    "@portabletext/to-html": "^6.0.0",
+    "@sanity/client": "^8.18.0",
+    "@sanity/image-url": "^2.2.0",
+    "astro": "^7.5.1"
+  },
+  "private": true,
+  "type": "module"
+}

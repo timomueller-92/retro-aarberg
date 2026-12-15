@@ -1,0 +1,187 @@
+---
+import Base from '../layouts/Base.astro';
+import { getData, emph, chf } from '../lib/data';
+import { upcoming, dayLabel, fmtTime, WD_LONG } from '../lib/events';
+
+const d = await getData();
+const next = upcoming(d.events, 21);
+// Startseite: ein Eintrag pro Event (nächster Termin), hervorgehobene zuerst, max. 4
+const seen = new Set<string>();
+const home = next.filter((o) => (seen.has(o.event.slug) ? false : (seen.add(o.event.slug), true)))
+  .sort((a, b) => Number(b.event.featured) - Number(a.event.featured) || a.start.getTime() - b.start.getTime()).slice(0, 4)
+  .sort((a, b) => a.start.getTime() - b.start.getTime());
+const sport = d.sport.map((s) => ({ ...s, d: new Date(s.start) })).filter((s) => s.d.getTime() + 3 * 36e5 > Date.now()).sort((a, b) => a.d.getTime() - b.d.getTime());
+const tickerItems = [
+  ...next.slice(0, 6).map((o) => ({ text: `${dayLabel(o.start)} ${fmtTime(o.start)} · ${o.event.title}`, end: o.end })),
+  ...sport.slice(0, 4).map((s) => ({ text: `${dayLabel(s.d)} ${fmtTime(s.d)} · ${s.match}`, end: new Date(s.d.getTime() + 3 * 36e5) })),
+];
+const s = d.settings;
+const order = [1, 2, 3, 4, 5, 6, 0];
+const galleryClasses = ['g1', 'g2', 'g3', 'g4', 'g5'];
+const heroes = [{ key: 'day', side: 'side-a', h: d.heroDay }, { key: 'night', side: 'side-b', h: d.heroNight }];
+---
+<Base>
+  <!-- Hero: Tag- und Abend-Version; der Browser zeigt ab 17 Uhr die Abend-Version -->
+  {heroes.map(({ key, side, h }) => (
+    <section class={`hero ${side}`} data-hero={key} hidden={key === 'night'}>
+      <div class="wrap">
+        <div>
+          <div class="status mono" data-status><span class="dot" aria-hidden="true"></span><span data-status-text>Öffnungszeiten</span></div>
+          <h1 class="display" set:html={emph(h.headline)} />
+          <p class="lead">{h.subline}</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#events">Was läuft
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
+            <a class="btn btn-ghost" href="#besuch">Anfahrt</a>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <div class="hero-photo">{h.image && <img src={h.image.src} alt={h.image.alt} width="933" height="1400" fetchpriority={key === 'day' ? 'high' : 'low'} />}</div>
+          <div class="record" aria-hidden="true"><div class="label"><span class="logo"></span></div></div>
+          {h.sticker && <div class="sticker" aria-hidden="true">{h.sticker}</div>}
+        </div>
+      </div>
+    </section>
+  ))}
+
+  {tickerItems.length > 0 && (
+    <div class="ticker" aria-label="Heute im Retro">
+      <div class="ticker-track mono">
+        {[0, 1].map((copy) => tickerItems.map((t) => <span data-end={t.end.toISOString()} aria-hidden={copy === 1 ? 'true' : undefined}>{t.text}</span>))}
+      </div>
+    </div>
+  )}
+
+  <section class="side-b" id="events">
+    <div class="wrap">
+      <div class="section-head">
+        <div><div class="side-label mono">Seite B · Diese Woche</div><h2 class="display">Was läuft im Retro</h2></div>
+        <a class="btn btn-ghost" href="/events">Alle Events</a>
+      </div>
+      <ol class="tracklist">
+        {home.map((o, i) => (
+          <li class="track" data-end={o.end.toISOString()}>
+            <span class="no" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+            <div class="when mono"><b>{dayLabel(o.start)}</b>{fmtTime(o.start)} Uhr</div>
+            <div class="what">
+              <span class="chip" style={`background:${d.categories[o.event.category] || 'var(--sand)'}`}>{o.event.category}</span>
+              <h3><a href={`/events/${o.event.slug}`} style="text-decoration:none">{o.event.title}</a></h3>
+              <p>{o.event.teaser}</p>
+            </div>
+            <div class="price mono">{o.event.price}{o.event.registration && <><br /><a href={`/events/${o.event.slug}`}>{o.event.registration.label} →</a></>}</div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  {sport.length > 0 && (
+    <section class="side-b" id="sport" style="padding-top: 0">
+      <div class="wrap">
+        <div class="section-head">
+          <div><div class="side-label mono">Seite B · Live auf dem Screen</div><h2 class="display">Sport-Programm</h2></div>
+          <p style="opacity:.8">Fussball, Eishockey und Ski live, mit Ton bei den grossen Spielen. Dart und Billard laufen daneben weiter.</p>
+        </div>
+        <div class="board">
+          {sport.map((x) => (
+            <div class="board-row" data-end={new Date(x.d.getTime() + 3 * 36e5).toISOString()}>
+              <span class="t">{dayLabel(x.d)} {fmtTime(x.d)}</span>
+              <span><span class="m">{x.match}</span><br /><span class="c">{x.competition}</span></span>
+              <span>{x.highlight && <span class="hl">Grossleinwand</span>}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+
+  <section class="side-a" id="retro">
+    <div class="wrap">
+      <div class="section-head">
+        <div><div class="side-label mono">Seite A · Das Retro</div><h2 class="display">Ein Ort, vier Gründe</h2></div>
+        <p>Morgens Kaffee und Brunch, abends Drinks, Dart und Fussball. Alles an der {s.street}, zwei Minuten vom Bahnhof.</p>
+      </div>
+      <div class="pillars">
+        {d.pillars.map((p, i) => (
+          <article class={`pillar p${i + 1}`}>
+            <div class="ph">{p.image ? <img src={p.image.src} alt={p.image.alt} loading="lazy" /> : null}</div>
+            <div class="body"><h3>{p.title}</h3><p>{p.text}</p></div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="side-a" id="karte" style="padding-top: 0">
+    <div class="wrap">
+      <div class="section-head">
+        <div><div class="side-label mono">Seite A · Aus der Karte</div><h2 class="display">Lieblinge</h2></div>
+        {d.menuPdf && <a class="btn btn-ghost" href={d.menuPdf}>Ganze Karte (PDF)</a>}
+      </div>
+      <div class="menu">
+        {d.menuHighlights.map((m) => (
+          <div class="menu-item">
+            <h3>{m.name}{m.tags.map((t) => <span class="tag">{t}</span>)}</h3>
+            <span class="pr">{chf(m.price)}</span>
+            <p>{m.description}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {d.gallery.length > 0 && (
+    <section class="side-b" id="galerie">
+      <div class="wrap">
+        <div class="section-head"><div><div class="side-label mono">Galerie</div><h2 class="display">So sieht's aus</h2></div></div>
+        <div class="gallery">
+          {d.gallery.slice(0, 5).map((g, i) => <div class={`ph ${galleryClasses[i]}`}><img src={g.src} alt={g.alt} loading="lazy" /></div>)}
+        </div>
+      </div>
+    </section>
+  )}
+
+  <section class="feiern" id="feiern">
+    <div class="wrap">
+      <div class="ph">{d.feiern.image && <img src={d.feiern.image.src} alt={d.feiern.image.alt} loading="lazy" />}</div>
+      <div>
+        <div class="side-label mono" style="color: var(--senf)">Feiern im Retro</div>
+        <h2 class="display">{d.feiern.title}</h2>
+        <p style="margin-top: 20px">{d.feiern.text}</p>
+        <ul class="facts">{d.feiern.facts.map((f) => <li>{f}</li>)}</ul>
+        <a class="btn btn-primary" href={`mailto:${s.email}?subject=Anfrage%20Feier%20im%20Retro`}>Anfrage senden</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="side-a" id="besuch">
+    <div class="wrap visit">
+      <div>
+        <div class="side-label mono">Besuch planen</div>
+        <h2 class="display">Öffnungszeiten</h2>
+        <table class="hours" style="margin-top: 28px">
+          <tbody>
+            {order.map((day) => {
+              const slots = d.openingHours.regular[day] || [];
+              return <tr data-day={day}><td>{WD_LONG[day]}</td><td>{slots.length ? slots.map(([o, c]) => `${o}–${c}`).join(', ') : 'geschlossen'}</td></tr>;
+            })}
+          </tbody>
+        </table>
+        {d.openingHours.exceptions.length > 0 && (
+          <div class="exception"><strong>Ausnahmen:</strong> {d.openingHours.exceptions.map((e) => `${e.label} (${e.date}) ${e.note}`).join(' · ')}</div>
+        )}
+      </div>
+      <div>
+        <div class="ph facade missing" aria-hidden="true"><span>Foto fehlt · Eingang {s.street}</span></div>
+        <div class="side-label mono">So findest du uns</div>
+        <p class="address">{s.street}<br />{s.zip} {s.city}</p>
+        <ul class="contact-list">
+          {s.directions && <li>{s.directions}</li>}
+          <li>Telefon: <a href={'tel:' + s.phone.replace(/\s/g, '').replace(/^0/, '+41')}>{s.phone}</a></li>
+          <li>E-Mail: <a href={`mailto:${s.email}`}>{s.email}</a></li>
+        </ul>
+        {s.mapsUrl && <a class="btn btn-primary" href={s.mapsUrl} rel="noopener">Route planen</a>}
+      </div>
+    </div>
+  </section>
+</Base>

@@ -1,0 +1,55 @@
+---
+import Base from '../../layouts/Base.astro';
+import EventTicket from '../../components/EventTicket.astro';
+import { getData } from '../../lib/data';
+import { upcoming, allOccurrences, MONTHS, today0, DAY } from '../../lib/events';
+
+const d = await getData();
+const items = upcoming(d.events, 90);
+const color = (c: string) => d.categories[c] || 'var(--sand)';
+
+// Gruppen: Monat (Diese/Nächste Woche setzt der Browser, weil sich das täglich ändert)
+const groups = new Map<string, typeof items>();
+for (const o of items) {
+  const key = `${MONTHS[o.start.getMonth()]} ${o.start.getFullYear()}`;
+  if (!groups.has(key)) groups.set(key, []);
+  groups.get(key)!.push(o);
+}
+const past = allOccurrences(d.events.filter((e) => e.recurrence.type === 'once'), -60, 0).filter((o) => o.end.getTime() < Date.now()).reverse();
+const cats = Object.keys(d.categories).filter((c) => items.some((o) => o.event.category === c));
+const site = Astro.site?.toString().replace(/\/$/, '') || '';
+const jsonLd = [{ '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: items.slice(0, 30).map((o, i) => ({ '@type': 'ListItem', position: i + 1, url: `${site}/events/${o.event.slug}` })) }];
+---
+<Base title="Events" description="Pub Quiz, Brunch, Live-Musik und Apéro im Retro Café Bar Aarberg: alle kommenden Termine." jsonLd={jsonLd}>
+  <main class="side-b">
+    <div class="page-head">
+      <div class="wrap">
+        <a class="crumb mono" href="/">← Startseite</a>
+        <h1 class="display">Events im Retro</h1>
+        <p>Quiz, Brunch, Musik und Apéro. Alle kommenden Termine auf einen Blick.</p>
+        <div class="toolbar">
+          <div class="filters" role="group" aria-label="Nach Kategorie filtern" data-filters>
+            <button type="button" aria-pressed="true" data-cat="">Alle</button>
+            {cats.map((c) => <button type="button" aria-pressed="false" data-cat={c}><i style={`background:${color(c)}`}></i>{c}</button>)}
+          </div>
+          <a class="btn btn-ghost" href="/events.ics">Kalender abonnieren</a>
+        </div>
+      </div>
+    </div>
+    <div class="wrap" style="padding-bottom: clamp(64px, 9vw, 120px)">
+      {[...groups].map(([g, list]) => (
+        <section data-group>
+          <h2 class="group-title mono">{g}</h2>
+          <div class="tickets">{list.map((o) => <EventTicket o={o} color={color(o.event.category)} />)}</div>
+        </section>
+      ))}
+      <p class="group-title" data-empty hidden>In dieser Kategorie ist gerade nichts geplant.</p>
+      {past.length > 0 && (
+        <details class="past-list">
+          <summary>Vergangene Events</summary>
+          <div class="tickets">{past.map((o) => <EventTicket o={o} color={color(o.event.category)} past />)}</div>
+        </details>
+      )}
+    </div>
+  </main>
+</Base>

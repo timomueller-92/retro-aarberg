@@ -1,0 +1,100 @@
+---
+import '@fontsource-variable/fraunces/full.css';
+import '@fontsource-variable/fraunces/full-italic.css';
+import '@fontsource/dm-sans/400.css';
+import '@fontsource/dm-sans/500.css';
+import '@fontsource/dm-sans/700.css';
+import '@fontsource/dm-mono/400.css';
+import '@fontsource/dm-mono/500.css';
+import '../styles/global.css';
+import { getData } from '../lib/data';
+import { WD_LONG } from '../lib/events';
+
+interface Props { title?: string; description?: string; ogImage?: string; noindex?: boolean; jsonLd?: object[] }
+const { title, description, ogImage, noindex, jsonLd = [] } = Astro.props;
+const d = await getData();
+const s = d.settings;
+const site = Astro.site?.toString().replace(/\/$/, '') || '';
+const pageTitle = title ? `${title} · ${s.title} Aarberg` : `${s.title} Aarberg – Café, Bar, Events & Sport live`;
+const desc = description || 'Café, Bar und Treffpunkt an der Bahnhofstrasse in Aarberg: Brunch am Wochenende, Cocktails, Dart, Billard, Pub Quiz und Sport live.';
+const canonical = site + Astro.url.pathname;
+const og = ogImage || (site + '/img/cocktails-tisch.jpg');
+const telHref = 'tel:' + s.phone.replace(/\s/g, '').replace(/^0/, '+41');
+const a = d.announcement;
+
+// Strukturierte Daten für den Betrieb (auf jeder Seite)
+const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const business = {
+  '@context': 'https://schema.org', '@type': ['BarOrPub', 'CafeOrCoffeeShop'], name: s.title, url: site || undefined,
+  telephone: s.phone, email: s.email, image: og,
+  address: { '@type': 'PostalAddress', streetAddress: s.street, postalCode: s.zip, addressLocality: s.city, addressCountry: 'CH' },
+  openingHoursSpecification: Object.entries(d.openingHours.regular).flatMap(([day, slots]) => slots.map(([o, c]) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: dayNames[Number(day)], opens: o, closes: c === '24:00' ? '23:59' : c }))),
+  sameAs: s.social.map((x) => x.url),
+  amenityFeature: ['Dart', 'Billard', 'Sport live auf Grossleinwand', 'Terrasse'].map((n) => ({ '@type': 'LocationFeatureSpecification', name: n, value: true })),
+};
+---
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{pageTitle}</title>
+  <meta name="description" content={desc}>
+  <link rel="canonical" href={canonical}>
+  {noindex && <meta name="robots" content="noindex">}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content={pageTitle}>
+  <meta property="og:description" content={desc}>
+  <meta property="og:image" content={og}>
+  <meta property="og:url" content={canonical}>
+  <meta property="og:locale" content="de_CH">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#1E1612">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script type="application/ld+json" set:html={JSON.stringify([business, ...jsonLd])} />
+</head>
+<body>
+  <a class="skip" href="#inhalt">Zum Inhalt springen</a>
+
+  {a.active && a.text && (
+    <div class="announce" data-show-from={a.showFrom} data-show-until={a.showUntil}>
+      {a.text}{a.linkLabel && a.linkHref && <> <a href={a.linkHref}>{a.linkLabel}</a></>}
+    </div>
+  )}
+
+  <header class="site">
+    <div class="wrap">
+      <a href="/" aria-label={`${s.title}, zur Startseite`}><span class="logo" aria-hidden="true"></span></a>
+      <nav class="main" aria-label="Hauptnavigation">
+        <a href="/events">Events</a>
+        <a href="/#karte">Karte</a>
+        <a href="/#feiern">Feiern</a>
+        <a href="/#besuch">Besuch</a>
+      </nav>
+      <a class="btn btn-primary header-cta" href={telHref}>{s.phone}</a>
+    </div>
+  </header>
+
+  <div id="inhalt"><slot /></div>
+
+  <footer class="site side-b">
+    <div class="wrap">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <p class="display" style="font-size: clamp(28px, 4vw, 44px)">Bis bald im Retro.</p>
+        <p style="margin-top: 12px; opacity: .8">{s.street}, {s.zip} {s.city} · <a href={telHref}>{s.phone}</a> · <a href={`mailto:${s.email}`}>{s.email}</a></p>
+      </div>
+      <nav aria-label="Social Media" class="footer-links">
+        {s.social.map((x) => <a href={x.url} rel="noopener">{x.platform}</a>)}
+      </nav>
+      <div class="fine"><span>© {new Date().getFullYear()} {s.title} Aarberg</span><span class="footer-links"><a href="/impressum">Impressum</a> · <a href="/datenschutz">Datenschutz</a></span></div>
+    </div>
+  </footer>
+
+  <script type="application/json" id="hours-data" set:html={JSON.stringify(d.openingHours.regular)} />
+  <script>
+    import '../scripts/site';
+  </script>
+</body>
+</html>

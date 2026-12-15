@@ -1,0 +1,20 @@
+---
+// Ein Termin als Ticket (Events-Übersicht, «Nächste Events»). data-end: der Browser blendet vergangene Termine aus.
+import type { Occurrence } from '../lib/events';
+import { WD, MONTHS, fmtTime, recurrenceText } from '../lib/events';
+interface Props { o: Occurrence; color: string; past?: boolean }
+const { o, color, past = false } = Astro.props;
+const e = o.event;
+const rec = recurrenceText(e);
+---
+<a class:list={['ticket', { past }]} href={`/events/${e.slug}`} data-end={past ? undefined : o.end.toISOString()} data-cat={e.category}>
+  <div class="date"><span class="mono">{WD[o.start.getDay()]}</span><span class="d">{o.start.getDate()}</span><span class="mono">{MONTHS[o.start.getMonth()].slice(0, 3)}</span></div>
+  <div class="ph thumb" style={`background:${color}`}>{e.image && <img src={e.image.src} alt="" loading="lazy" />}</div>
+  <div class="info">
+    <span class="chip" style={`background:${color}`}>{e.category}</span>
+    <h3>{e.title}</h3>
+    <p>{e.teaser}</p>
+    <div class="meta mono">{fmtTime(o.start)} Uhr{rec && ` · ${rec}`}</div>
+  </div>
+  <div class="stub mono"><b>{e.price}</b><span>{past ? 'Vorbei' : e.registration ? `${e.registration.label} →` : 'Details →'}</span></div>
+</a>

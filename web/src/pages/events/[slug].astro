@@ -1,0 +1,117 @@
+---
+import Base from '../../layouts/Base.astro';
+import EventTicket from '../../components/EventTicket.astro';
+import { getData, API_BASE } from '../../lib/data';
+import { occurrences, upcoming, today0, DAY, at, isoDate, fullDate, fmtTime, fmtDate, WD, recurrenceText } from '../../lib/events';
+import type { EventItem } from '../../lib/types';
+
+export async function getStaticPaths() {
+  const d = await getData();
+  return d.events.map((event) => ({ params: { slug: event.slug }, props: { event } }));
+}
+
+const { event: ev } = Astro.props as { event: EventItem };
+const d = await getData();
+const t = today0();
+const next = occurrences(ev, new Date(t.getTime() - DAY), new Date(t.getTime() + 120 * DAY)).filter((o) => o.end.getTime() > Date.now()).slice(0, 8);
+const isPast = next.length === 0;
+const paused = isPast && ev.recurrence.type !== 'once';
+const first = next[0];
+const onceStart = ev.recurrence.type === 'once' && ev.recurrence.date ? at(ev.recurrence.date, ev.time) : null;
+const shown = first ? first.start : onceStart;
+const color = d.categories[ev.category] || 'var(--sand)';
+const rec = recurrenceText(ev);
+const more = upcoming(d.events, 60).filter((o, i, arr) => o.event.slug !== ev.slug && arr.findIndex((x) => x.event.slug === o.event.slug) === i).slice(0, 3);
+const site = Astro.site?.toString().replace(/\/$/, '') || '';
+const s = d.settings;
+
+const jsonLd = next.map((o) => ({
+  '@context': 'https://schema.org', '@type': 'Event', name: ev.title, description: ev.teaser,
+  startDate: o.start.toISOString(), endDate: o.end.toISOString(), eventStatus: 'https://schema.org/EventScheduled',
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+  location: { '@type': 'Place', name: s.title, address: { '@type': 'PostalAddress', streetAddress: s.street, postalCode: s.zip, addressLocality: s.city, addressCountry: 'CH' } },
+  image: ev.image ? [ev.image.srcLarge || ev.image.src] : undefined,
+  offers: ev.price ? { '@type': 'Offer', description: ev.price, url: `${site}/events/${ev.slug}`, priceCurrency: 'CHF' } : undefined,
+  organizer: { '@type': 'Organization', name: s.title, url: site || undefined },
+}));
+// Daten für das Anmeldeformular und die Browser-Logik
+const clientData = {
+  slug: ev.slug, title: ev.title, quiz: ev.category === 'Quiz', capacity: ev.registration?.capacity ?? null,
+  dates: next.slice(0, 6).map((o) => ({ date: isoDate(o.start), time: fmtTime(o.start), end: o.end.toISOString(), label: `${WD[o.start.getDay()]} ${fmtDate(o.start)} · ${fmtTime(o.start)} Uhr` })),
+  api: API_BASE, recurring: ev.recurrence.type !== 'once',
+};
+---
+<Base title={ev.title} description={ev.teaser} ogImage={ev.image?.srcLarge || ev.image?.src} jsonLd={jsonLd}>
+  <main data-event={JSON.stringify(clientData)}>
+    <section class="ev-hero side-b" style="padding-bottom: clamp(40px, 6vw, 72px)">
+      <div class="wrap">
+        <div>
+          <a class="crumb mono" href="/events">← Alle Events</a>
+          <div class="past-banner" data-paused hidden={!paused}>Aktuell sind keine Termine geplant. Sobald es weitergeht, steht der nächste Termin hier. Bis dahin findest du unten die anderen Events.</div>
+          <div class="past-banner" data-past hidden={!(isPast && !paused)}>Dieses Event ist vorbei. Unten findest du die nächsten Events.</div>
+          <span class="chip" style={`background:${color}`}>{ev.category}</span>
+          <h1 class="display">{ev.title}</h1>
+          <p class="when-big mono" data-when>{paused ? `${rec} · zurzeit keine Termine` : shown ? `${fullDate(shown)} · ${fmtTime(shown)} Uhr${rec ? ` · ${rec}` : ''}` : rec}</p>
+        </div>
+        <div class="ph flyer" style={`background:${color}`}>{ev.image && <img src={ev.image.src} alt={ev.image.alt || ev.title} />}</div>
+      </div>
+    </section>
+
+    <section class="side-a">
+      <div class="wrap ev-body">
+        <div class="text">
+          <p style="font-size: 21px; font-family: var(--font-display); line-height: 1.35">{ev.teaser}</p>
+          <div class="prose" style="margin-top: 22px" set:html={ev.bodyHtml} />
+          {ev.bullets.length > 0 && <ul>{ev.bullets.map((b) => <li>{b}</li>)}</ul>}
+          {next.length > 1 && (
+            <>
+              <h2 class="display" style="font-size: 36px; margin-top: 48px">Nächste Termine</h2>
+              <ul class="dates">{next.map((o) => <li data-end={o.end.toISOString()}>{WD[o.start.getDay()]} {fmtDate(o.start)}</li>)}</ul>
+            </>
+          )}
+        </div>
+
+        <aside class="infocard" aria-label="Infos zum Event">
+          <dl>
+            <div><dt class="mono">Wann</dt><dd data-ic-when>{paused ? 'Zurzeit keine Termine' : shown ? <>{fullDate(shown)}<br />{fmtTime(shown)} Uhr</> : ''}{rec && <><br /><span style="opacity:.75">{rec}</span></>}</dd></div>
+            <div><dt class="mono">Wo</dt><dd>{s.title}<br />{s.street}, {s.city}</dd></div>
+            {ev.price && <div><dt class="mono">Preis</dt><dd>{ev.price}</dd></div>}
+            {ev.registration?.capacity && !isPast && <div data-seats-wrap hidden><dt class="mono">Plätze</dt><dd data-seats></dd></div>}
+          </dl>
+          {ev.registration && !isPast && <button type="button" class="btn btn-primary" data-reg-open>{ev.registration.label}</button>}
+          {!isPast && (
+            <div class="row">
+              <button type="button" class="btn btn-ghost" data-ics>Kalender</button>
+              <button type="button" class="btn btn-ghost" data-share>Teilen</button>
+            </div>
+          )}
+          <p class="note" data-note aria-live="polite" style="margin: 0"></p>
+
+          {ev.registration && !isPast && (
+            <form class="regform" data-reg-form hidden novalidate>
+              <label data-date-wrap>Termin<select name="date" id="rf-date"></select></label>
+              <div class="two"><label>Name<input name="name" id="rf-name" autocomplete="name" required maxlength="80" /></label><label>Personen<input name="persons" id="rf-persons" type="number" min="1" max="20" value="1" inputmode="numeric" /></label></div>
+              <label>E-Mail<input name="email" id="rf-email" type="email" autocomplete="email" required maxlength="120" /></label>
+              <label>Telefon (optional)<input name="phone" id="rf-phone" type="tel" autocomplete="tel" maxlength="40" /></label>
+              <label><span>{ev.category === 'Quiz' ? 'Teamname' : 'Bemerkung (optional)'}</span><input name="note" id="rf-note" maxlength="200" /></label>
+              <label class="hp" aria-hidden="true" style="position:absolute;left:-9999px">Website<input name="website" tabindex="-1" autocomplete="off" /></label>
+              <p class="err" data-err aria-live="polite"></p>
+              <button class="btn btn-primary" type="submit">Verbindlich anmelden</button>
+              <p class="fine-print">Wir verwenden deine Angaben nur für dieses Event und löschen sie 60 Tage danach automatisch. <a href="/datenschutz">Datenschutz</a></p>
+            </form>
+          )}
+          <div id="reg-done" data-reg-done role="status" hidden></div>
+        </aside>
+      </div>
+    </section>
+
+    {more.length > 0 && (
+      <section class="side-b">
+        <div class="wrap">
+          <div class="section-head"><div><div class="side-label mono">Seite B · Auch im Retro</div><h2 class="display">Nächste Events</h2></div><a class="btn btn-ghost" href="/events">Alle Events</a></div>
+          <div class="tickets">{more.map((o) => <EventTicket o={o} color={d.categories[o.event.category] || 'var(--sand)'} />)}</div>
+        </div>
+      </section>
+    )}
+  </main>
+</Base>

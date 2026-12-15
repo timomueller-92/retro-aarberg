@@ -1,0 +1,21 @@
+{
+  "name": "retroaarberg-studio",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "sanity dev",
+    "build": "sanity build",
+    "deploy": "sanity deploy"
+  },
+  "dependencies": {
+    "@sanity/locale-de-de": "^1.1.39",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sanity": "^7.0.0",
+    "styled-components": "^6.7.0"
+  },
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}

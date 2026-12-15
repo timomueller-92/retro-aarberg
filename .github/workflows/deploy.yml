@@ -1,0 +1,55 @@
+# Baut die Webseite und lädt sie per SFTP zu Hostpoint hoch.
+# Auslöser: Code-Änderung (push), «Veröffentlichen» in Sanity (Webhook), täglich frühmorgens, oder von Hand.
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/deploy.yml']
+  repository_dispatch:
+    types: [sanity-publish]
+  schedule:
+    - cron: '30 3 * * *'   # 03:30 UTC = 04:30 (Winter) bzw. 05:30 (Sommer) in der Schweiz
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false   # Builds nacheinander, keiner geht verloren
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      TZ: Europe/Zurich
+      SANITY_PROJECT_ID: ${{ secrets.SANITY_PROJECT_ID }}
+      SANITY_DATASET: ${{ vars.SANITY_DATASET || 'production' }}
+      PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # Testphase: Suchmaschinen aussperren, solange NOINDEX=true gesetzt ist
+      - name: robots.txt
+        run: |
+          if [ "${{ vars.NOINDEX }}" = "true" ]; then printf 'User-agent: *\nDisallow: /\n' > dist/robots.txt;
+          else printf 'User-agent: *\nAllow: /\nSitemap: %s/sitemap-index.xml\n' "${PUBLIC_SITE_URL}" > dist/robots.txt; fi
+      - name: Upload zu Hostpoint (SFTP)
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+          SFTP_PATH: ${{ vars.SFTP_PATH }}
+        run: |
+          sudo apt-get install -y -qq lftp >/dev/null
+          lftp -e "set sftp:auto-confirm yes; set net:max-retries 3; set net:timeout 20; \
+            mirror --reverse --delete --verbose=1 --parallel=4 --exclude-glob .well-known/ dist/ ${SFTP_PATH}; bye" \
+            -u "${SFTP_USER},${SFTP_PASSWORD}" "sftp://${SFTP_HOST}"
