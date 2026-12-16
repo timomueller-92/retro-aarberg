@@ -29,6 +29,8 @@ cd studio && npm install && npm run dev     # http://localhost:3333 (braucht .en
 5. Larissa einladen (Projekt → Members). Im Free-Plan gibt es nur Administrator und Viewer → **Administrator**.
 
 ### 3. Hostpoint (Smart-Webhosting)
+Ausführliche Anleitung mit allen Klicks: [docs/hostpoint-einrichtung.md](docs/hostpoint-einrichtung.md)
+
 1. Control Panel → Website/Subdomain für die Testphase anlegen, eigener Webordner, z.B. `www/retroaarberg/`.
 2. **SSH-Zugang aktivieren** (Erweitert → SSH-Zugang). SFTP geht nur mit dem Haupt-FTP-Konto auf Port 22.
 3. **MariaDB-Datenbank** anlegen, `server/schema.sql` einspielen (phpMyAdmin).
