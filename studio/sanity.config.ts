@@ -8,7 +8,7 @@ import { anmeldungenTool } from './tools/Anmeldungen'
 export default defineConfig({
   name: 'retro',
   title: 'Retro Studio',
-  projectId: process.env.SANITY_STUDIO_PROJECT_ID || 'PROJEKT_ID',
+  projectId: process.env.SANITY_STUDIO_PROJECT_ID || 'piwu4mu0',
   dataset: process.env.SANITY_STUDIO_DATASET || 'production',
   plugins: [structureTool({ structure, title: 'Inhalte' }), deDELocale()],
   tools: (prev) => [...prev, anmeldungenTool()],
